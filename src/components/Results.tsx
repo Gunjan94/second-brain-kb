@@ -12,17 +12,18 @@ interface Props {
 }
 
 export function Results({ response, excerpts, docs, openKey, onOpen, onDownloadReport }: Props) {
-  const { results } = response;
+  const { results, total, totalDocuments } = response;
   const top = results[0]?.score ?? 1;
-  const docCount = new Set(results.map((r) => r.docId)).size;
 
   return (
     <section aria-label="Search results">
       <div className="results-head">
         <p className="muted" role="status" data-testid="result-count">
-          {results.length === 0
-            ? "No passages matched."
-            : `${results.length} passage${results.length === 1 ? "" : "s"} in ${docCount} document${docCount === 1 ? "" : "s"}, ranked by BM25`}
+          {response.commonWordsOnly
+            ? "Only common words: add a content word"
+            : results.length === 0
+              ? "No passages matched."
+              : `${total} passage${total === 1 ? "" : "s"} in ${totalDocuments} document${totalDocuments === 1 ? "" : "s"}, ranked by BM25`}
           {response.missing.length > 0 && <> &middot; not found anywhere: <em>{response.missing.join(", ")}</em></>}
         </p>
         {results.length > 0 && (
@@ -92,6 +93,11 @@ export function Results({ response, excerpts, docs, openKey, onOpen, onDownloadR
           );
         })}
       </ol>
+      {total > results.length && (
+        <p className="muted" data-testid="more-results">
+          {total - results.length} more passage{total - results.length === 1 ? "" : "s"} matched. Add a word or a tag filter to narrow the search.
+        </p>
+      )}
     </section>
   );
 }

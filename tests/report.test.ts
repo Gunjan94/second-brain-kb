@@ -72,6 +72,21 @@ describe("search report", () => {
     expect(out).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
   });
 
+  it("states the real match count when the list is truncated", () => {
+    const r = search(index, "notes", { limit: 2 });
+    expect(r.total).toBeGreaterThan(2);
+    const out = buildSearchReportHtml({
+      response: r,
+      excerpts: [],
+      docs: index.docs,
+      tagFilter: [],
+      generatedAt: NOW,
+      libraryDocuments: docs.length,
+      libraryChunks: index.entries.length,
+    });
+    expect(out).toContain(`${r.total} matching passages (the first 2 are listed)`);
+  });
+
   it("reports an empty result set plainly", () => {
     const r = search(index, "zebra");
     const out = buildSearchReportHtml({

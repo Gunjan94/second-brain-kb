@@ -31,8 +31,13 @@ export function normalizeWord(word: string): string {
   return word.normalize("NFKD").replace(/\p{M}+/gu, "").toLowerCase();
 }
 
+/** `it's` becomes `it`, `don't` becomes `dont`. */
+function dropApostrophes(word: string): string {
+  return word.replace(/['’]s$/, "").replace(/['’]/g, "");
+}
+
 export function stem(input: string): string {
-  let w = input.replace(/['’]s$/, "").replace(/['’]/g, "");
+  let w = dropApostrophes(input);
   if (w.length <= 3 || /^\d+$/.test(w)) return w;
   if (w.endsWith("ies") && w.length > 4) {
     w = `${w.slice(0, -3)}y`;
@@ -67,7 +72,7 @@ export function tokenize(text: string): Token[] {
       stem: stem(norm),
       start,
       end: start + raw.length,
-      stop: STOPWORDS.has(norm) || (norm.length < 2 && !/\d/.test(norm)),
+      stop: STOPWORDS.has(norm) || STOPWORDS.has(dropApostrophes(norm)) || (norm.length < 2 && !/\d/.test(norm)),
     });
   }
   return tokens;
@@ -87,17 +92,14 @@ export interface QueryTerm {
 }
 
 /**
- * Unique query terms. Stopwords are dropped unless that would leave nothing,
- * so a query such as "to be or not to be" still returns something.
+ * Unique query terms. Stopwords are never indexed, so they are dropped here;
+ * a query made only of stopwords has no terms.
  */
 export function parseQuery(query: string): QueryTerm[] {
-  const tokens = tokenize(query);
-  const useful = tokens.filter((t) => !t.stop);
-  const source = useful.length > 0 ? useful : tokens;
   const seen = new Set<string>();
   const terms: QueryTerm[] = [];
-  for (const t of source) {
-    if (seen.has(t.stem)) continue;
+  for (const t of tokenize(query)) {
+    if (t.stop || seen.has(t.stem)) continue;
     seen.add(t.stem);
     terms.push({ stem: t.stem, label: t.raw });
   }

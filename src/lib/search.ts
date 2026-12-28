@@ -1,10 +1,12 @@
 import { sentenceSpans } from "./chunk";
 import { formatCitation } from "./citation";
-import { findHits, indexTerms, parseQuery, type QueryTerm } from "./tokenize";
+import { findHits, indexTerms, parseQuery, tokenize, type QueryTerm } from "./tokenize";
 import type { DocumentRecord } from "./types";
 
 export const BM25_K1 = 1.5;
 export const BM25_B = 0.75;
+/** Snippets and citations are built for this many top results; the rest are only counted. */
+export const RESULT_LIMIT = 50;
 
 interface IndexEntry {
   docId: string;
@@ -149,7 +151,13 @@ export interface SearchResponse {
   terms: QueryTerm[];
   /** Query words that appear nowhere in the library. */
   missing: string[];
+  /** The query has words, but all of them are stopwords, so nothing can be searched. */
+  commonWordsOnly: boolean;
+  /** The top `RESULT_LIMIT` results (or `options.limit`). */
   results: SearchResult[];
+  /** Number of matching passages and documents, including those past the limit. */
+  total: number;
+  totalDocuments: number;
   stems: Set<string>;
 }
 
@@ -190,7 +198,7 @@ export function search(index: SearchIndex, query: string, options: SearchOptions
       a.entry.chunkIndex - b.entry.chunkIndex,
   );
 
-  const limited = options.limit ? scored.slice(0, options.limit) : scored;
+  const limited = scored.slice(0, options.limit ?? RESULT_LIMIT);
   const results: SearchResult[] = limited.map(({ entry, score, matched }, i) => {
     const doc = index.docs.get(entry.docId)!;
     const chunk = doc.chunks[entry.chunkIndex];
@@ -205,7 +213,16 @@ export function search(index: SearchIndex, query: string, options: SearchOptions
       citation: formatCitation(doc, chunk),
     };
   });
-  return { query, terms, missing, results, stems };
+  return {
+    query,
+    terms,
+    missing,
+    commonWordsOnly: terms.length === 0 && tokenize(query).length > 0,
+    results,
+    total: scored.length,
+    totalDocuments: new Set(scored.map((s) => s.entry.docId)).size,
+    stems,
+  };
 }
 
 export interface Excerpt {
