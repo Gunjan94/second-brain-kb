@@ -129,6 +129,8 @@ test("sample library: ranked search, tag filter, source reader and confirmed rem
   await page.getByRole("button", { name: "Remove Spaced repetition and the forgetting curve" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Remove document" }).click();
   await expect(page.getByTestId("doc-card")).toHaveCount(5);
+  // the notice appears only after the IndexedDB delete has finished
+  await expect(page.getByTestId("toast")).toContainText("Document removed.");
 
   // persistence across reload (IndexedDB)
   await page.reload();
