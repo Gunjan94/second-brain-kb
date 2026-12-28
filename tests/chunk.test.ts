@@ -80,6 +80,57 @@ describe("chunkText", () => {
   });
 });
 
+/** Every non-whitespace character of `text` must fall inside some chunk. */
+function uncovered(text: string, chunks: Array<{ start: number; end: number }>): number[] {
+  const covered = new Uint8Array(text.length);
+  for (const c of chunks) covered.fill(1, c.start, c.end);
+  const missing: number[] = [];
+  for (let i = 0; i < text.length; i += 1) if (!covered[i] && !/\s/.test(text[i])) missing.push(i);
+  return missing;
+}
+
+describe("chunk coverage", () => {
+  const filler = "Plain words keep the paragraph going without any dots at all. ".repeat(25);
+
+  it.each([
+    ["e.g.", "Install the zebra tool, e.g. from the shelf today. "],
+    ["a decimal", "Salinity rose to 3.5 percent at the jetty. "],
+    ["a domain name", "Install the zebra tool from github.com/acme/zebra today. "],
+    ["a version", "Upgrade to v1.2 before the survey starts. "],
+  ])("keeps the opening sentence of a paragraph over 1,200 characters that contains %s", (_label, opening) => {
+    const text = opening + filler;
+    expect(text.length).toBeGreaterThan(1200);
+    const chunks = chunkText(text, "d");
+    expect(uncovered(text, chunks)).toEqual([]);
+    expect(chunks[0].start).toBe(0);
+    for (const c of chunks) expect(c.text).toBe(text.slice(c.start, c.end));
+  });
+
+  it("covers a dot-heavy paragraph in the middle of a document", () => {
+    const text = `Intro paragraph.\n\n${"See e.g. section 3.5 at example.com (v1.2, etc.) for details. ".repeat(40)}\n\nOutro paragraph.`;
+    expect(uncovered(text, chunkText(text, "d"))).toEqual([]);
+  });
+
+  it("covers every non-whitespace character of random texts (fuzz)", () => {
+    let seed = 12345;
+    const rand = (n: number) => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed % n;
+    };
+    const pieces = ["word", "e.g.", "3.5", "github.com", "etc.)", "v1.2", "end.", "what?", "wow!", "...", ".", "\u{1F600}", "\u65E5\u672C", "x".repeat(300)];
+    const spaces = [" ", " ", " ", "  ", "\t", "\n", "\n\n", "\r\n"];
+    for (let i = 0; i < 300; i += 1) {
+      let text = "";
+      const n = 20 + rand(400);
+      for (let j = 0; j < n; j += 1) text += pieces[rand(pieces.length)] + spaces[rand(spaces.length)];
+      text = normalizeText(text);
+      const chunks = chunkText(text, "d");
+      expect(uncovered(text, chunks), `case ${i}`).toEqual([]);
+      for (const c of chunks) expect(c.text).toBe(text.slice(c.start, c.end));
+    }
+  });
+});
+
 describe("createDocument", () => {
   it("normalises line endings and gives identical text an identical id", () => {
     const a = createDocument({ title: "A", source: "a.txt", kind: "txt", text: "Line one of the note.\r\n\r\nLine two of the note.\r\n" });
