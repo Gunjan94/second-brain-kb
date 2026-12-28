@@ -1,4 +1,3 @@
-import { indexTerms } from "./tokenize";
 import type { Chunk } from "./types";
 
 export interface ChunkOptions {
@@ -37,15 +36,25 @@ function paragraphSpans(text: string): Span[] {
   return spans;
 }
 
-/** Sentence-ish spans inside `span`. Exported for the extractive excerpt picker. */
+/**
+ * Sentence-ish spans inside `span`. Exported for the extractive excerpt picker.
+ * A sentence ends at `.`, `!` or `?` followed by whitespace, or at a newline. The spans are
+ * contiguous, so every non-whitespace character of `span` lands in exactly one of them.
+ */
 export function sentenceSpans(text: string, span: Span): Span[] {
   const out: Span[] = [];
-  const slice = text.slice(span.start, span.end);
-  for (const m of slice.matchAll(/[^.!?\n]+(?:[.!?]+(?=\s|$)|\n|$)\s*/g)) {
-    const start = span.start + (m.index ?? 0);
-    const s = trimSpan(text, start, start + m[0].length);
+  const push = (start: number, end: number) => {
+    const s = trimSpan(text, start, end);
     if (s) out.push(s);
+  };
+  const slice = text.slice(span.start, span.end);
+  let from = 0;
+  for (const m of slice.matchAll(/[.!?]+\s+|\n\s*/g)) {
+    const end = (m.index ?? 0) + m[0].length;
+    push(span.start + from, span.start + end);
+    from = end;
   }
+  push(span.start + from, span.end);
   return out.length > 0 ? out : [span];
 }
 
@@ -140,7 +149,6 @@ export function chunkText(
       start: span.start,
       end: span.end,
       text: body,
-      tokenCount: indexTerms(body).length,
     };
     if (h >= 0) chunk.heading = headings[h].title;
     if (pageStarts && pageStarts.length > 0) {

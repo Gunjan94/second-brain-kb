@@ -3,10 +3,16 @@
 ## Search quality
 
 - **Keyword matching only.** BM25 ranks passages by the words you type. It does not understand meaning, so "car" will not find "automobile", and there is no synonym handling, typo tolerance or prefix matching.
-- **Light stemming.** Plurals, `-ing` and `-ed` are folded together, but the stemmer is not Porter or Snowball. Some variants stay apart (`making` and `make`), and some unrelated words can collide. English only; other languages are tokenised on letters but not stemmed or stopworded properly.
+- **Light stemming.** Plurals, `-ing` and `-ed` are folded together, but the stemmer is not Porter or Snowball. Some variants stay apart (`stored` becomes `stor` but `store` stays `store`), and some unrelated words collide (`news` and `new` are the same term). English only; other languages are tokenised on letters but not stemmed or stopworded properly. Chinese, Japanese and Korean text is not segmented into words (a run of characters is one token), and `ß` is not folded to `ss`.
+- **Common words are not searchable.** Words on the stoplist (`the`, `of`, `to`, `it's`) are never indexed, so a query made only of them finds nothing.
 - **No phrase, boolean or field queries.** Quotes, `AND`/`OR`, and `tag:` syntax are not supported. Word order and proximity are not scored (the snippet picker does favour clusters of hits).
 - **Chunk-level scoring.** A passage split across a chunk boundary can rank lower than its content deserves. Chunks do not overlap.
 - **Excerpts are not answers.** The excerpt panel picks one sentence per top chunk by term overlap. It can pick a sentence that is relevant by words but not by meaning. Nothing is summarised or generated.
+
+## Citations
+
+- **Character offsets refer to Marginalia's normalised copy of the text** (LF line endings, trailing spaces removed, trimmed), not to the original file. A quoted passage may not be found at the same offset in your own file. For PDFs the offsets refer to the text pdf.js reconstructs (spaces inserted between text items, whitespace collapsed). DOCX offsets follow the same rule.
+- The search shows the first 50 results. The total is reported, but passages past 50 are only reachable by narrowing the query or a tag filter.
 
 ## Extraction
 
@@ -32,7 +38,7 @@
 
 ## Not built
 
-- AWS Bedrock Knowledge Bases, embeddings, vector search, or any hosted service. The design in ARCHITECTURE.md is a sketch only.
+- Embeddings, vector search, or any hosted service.
 - Accounts, sharing, mobile apps, browser extensions, web clipping, OCR, or automatic tagging.
 - Accessibility testing beyond semantic markup, labelled controls, focus styles and keyboard-closable dialogs. No screen reader audit has been done.
 - Browser coverage: the automated tests run in Chromium only.

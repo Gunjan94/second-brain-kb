@@ -1,3 +1,4 @@
+import { sanitizeStoredDocuments, type LoadedLibrary } from "./library";
 import type { DocumentRecord } from "./types";
 
 const DB_NAME = "second-brain-kb";
@@ -41,10 +42,11 @@ export class LibraryStore {
     return this.dbPromise;
   }
 
-  async loadAll(): Promise<DocumentRecord[]> {
+  /** Reads every record and repairs or drops damaged ones; see `sanitizeStoredDocuments`. */
+  async loadAll(): Promise<LoadedLibrary> {
     const db = await this.db();
-    const docs = await request<DocumentRecord[]>(db.transaction(STORE, "readonly").objectStore(STORE).getAll());
-    return docs.sort((a, b) => a.addedAt.localeCompare(b.addedAt) || a.id.localeCompare(b.id));
+    const records = await request<unknown[]>(db.transaction(STORE, "readonly").objectStore(STORE).getAll());
+    return sanitizeStoredDocuments(records);
   }
 
   async putMany(docs: readonly DocumentRecord[]): Promise<void> {
@@ -59,13 +61,6 @@ export class LibraryStore {
     const db = await this.db();
     const tx = db.transaction(STORE, "readwrite");
     tx.objectStore(STORE).delete(id);
-    await transactionDone(tx);
-  }
-
-  async clear(): Promise<void> {
-    const db = await this.db();
-    const tx = db.transaction(STORE, "readwrite");
-    tx.objectStore(STORE).clear();
     await transactionDone(tx);
   }
 

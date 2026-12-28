@@ -132,23 +132,71 @@ export function serializeLibrary(docs: readonly DocumentRecord[], now: string = 
   return JSON.stringify(file, null, 2);
 }
 
-function isChunkValid(text: string, c: Chunk): boolean {
+function isChunkValid(docId: string, text: string, c: Chunk, position: number): boolean {
   return (
-    typeof c?.id === "string" &&
+    typeof c === "object" &&
+    c !== null &&
+    c.index === position &&
+    c.id === `${docId}#${position}` &&
     Number.isInteger(c.start) &&
     Number.isInteger(c.end) &&
     c.start >= 0 &&
     c.end <= text.length &&
     c.start < c.end &&
     typeof c.text === "string" &&
-    c.text === text.slice(c.start, c.end)
+    c.text === text.slice(c.start, c.end) &&
+    (c.heading === undefined || typeof c.heading === "string") &&
+    (c.pageStart === undefined || Number.isInteger(c.pageStart)) &&
+    (c.pageEnd === undefined || Number.isInteger(c.pageEnd))
   );
+}
+
+/** Chunks must be well formed, in order, non-overlapping, and leave out nothing but whitespace. */
+function areChunksValid(docId: string, text: string, chunks: unknown): chunks is Chunk[] {
+  if (!Array.isArray(chunks) || chunks.length === 0) return false;
+  let previousEnd = 0;
+  for (let i = 0; i < chunks.length; i += 1) {
+    const c = chunks[i] as Chunk;
+    if (!isChunkValid(docId, text, c, i) || c.start < previousEnd || /\S/.test(text.slice(previousEnd, c.start))) return false;
+    previousEnd = c.end;
+  }
+  return !/\S/.test(text.slice(previousEnd));
 }
 
 export interface ParsedLibrary {
   documents: DocumentRecord[];
-  /** Documents whose stored chunks did not match their text and were rebuilt. */
+  /** Documents whose stored chunks were missing or did not match their text, and were rebuilt. */
   rebuilt: number;
+}
+
+/**
+ * Turn an untrusted record (an import file entry or an IndexedDB row) into a document the app can rely on.
+ * The id and chunks are recomputed from the text when they do not check out. Returns null without text and title.
+ */
+function sanitizeDocument(raw: unknown): { document: DocumentRecord; rebuilt: boolean } | null {
+  const d = raw as Partial<DocumentRecord> | null;
+  if (typeof d !== "object" || d === null || typeof d.text !== "string" || d.text.trim() === "") return null;
+  const text = d.text;
+  const contentHash = hashText(text);
+  const id = `doc-${contentHash}`;
+  const pageStarts = Array.isArray(d.pageStarts) && d.pageStarts.every((n) => Number.isInteger(n)) ? d.pageStarts : undefined;
+  const storedOk = d.id === id && areChunksValid(id, text, d.chunks);
+  const chunks = storedOk ? (d.chunks as Chunk[]) : chunkText(text, id, DEFAULT_CHUNK_OPTIONS, pageStarts);
+  return {
+    rebuilt: !storedOk,
+    document: {
+      id,
+      title: (typeof d.title === "string" && d.title.trim()) || "Untitled",
+      source: typeof d.source === "string" ? d.source : "imported",
+      kind: (["txt", "md", "pdf", "docx", "note", "sample"] as const).includes(d.kind as DocKind) ? (d.kind as DocKind) : "txt",
+      tags: parseTags(Array.isArray(d.tags) ? d.tags.map(String) : []),
+      addedAt: typeof d.addedAt === "string" ? d.addedAt : new Date().toISOString(),
+      contentHash,
+      text,
+      pageStarts,
+      chunks,
+    },
+  };
 }
 
 export function parseLibrary(json: string): ParsedLibrary {
@@ -170,30 +218,33 @@ export function parseLibrary(json: string): ParsedLibrary {
   const documents: DocumentRecord[] = [];
   let rebuilt = 0;
   file.documents.forEach((raw, i) => {
-    const d = raw as Partial<DocumentRecord>;
-    if (!d || typeof d.text !== "string" || typeof d.title !== "string") {
-      throw new LibraryError(`Document ${i + 1} is missing its title or text.`);
-    }
-    const text = d.text;
-    const contentHash = hashText(text);
-    const id = `doc-${contentHash}`;
-    const pageStarts = Array.isArray(d.pageStarts) && d.pageStarts.every((n) => Number.isInteger(n)) ? d.pageStarts : undefined;
-    const storedOk =
-      Array.isArray(d.chunks) && d.chunks.length > 0 && d.id === id && d.chunks.every((c) => isChunkValid(text, c));
-    const chunks = storedOk ? (d.chunks as Chunk[]) : chunkText(text, id, DEFAULT_CHUNK_OPTIONS, pageStarts);
-    if (!storedOk) rebuilt += 1;
-    documents.push({
-      id,
-      title: d.title.trim() || "Untitled",
-      source: typeof d.source === "string" ? d.source : "imported",
-      kind: (["txt", "md", "pdf", "docx", "note", "sample"] as const).includes(d.kind as DocKind) ? (d.kind as DocKind) : "txt",
-      tags: parseTags(Array.isArray(d.tags) ? d.tags.map(String) : []),
-      addedAt: typeof d.addedAt === "string" ? d.addedAt : new Date().toISOString(),
-      contentHash,
-      text,
-      pageStarts,
-      chunks,
-    });
+    const s = sanitizeDocument(raw);
+    if (!s) throw new LibraryError(`Document ${i + 1} is missing its title or text.`);
+    if (s.rebuilt) rebuilt += 1;
+    documents.push(s.document);
   });
   return { documents, rebuilt };
+}
+
+export interface LoadedLibrary extends ParsedLibrary {
+  /** Stored records that were unusable (no text or title) or repeated another record's text. */
+  dropped: number;
+}
+
+/** Validate the rows read from IndexedDB, so a damaged record cannot crash the app. */
+export function sanitizeStoredDocuments(records: readonly unknown[]): LoadedLibrary {
+  const byId = new Map<string, DocumentRecord>();
+  let rebuilt = 0;
+  let dropped = 0;
+  for (const raw of records) {
+    const s = sanitizeDocument(raw);
+    if (!s || byId.has(s.document.id)) {
+      dropped += 1;
+    } else {
+      byId.set(s.document.id, s.document);
+      if (s.rebuilt) rebuilt += 1;
+    }
+  }
+  const documents = [...byId.values()].sort((a, b) => a.addedAt.localeCompare(b.addedAt) || a.id.localeCompare(b.id));
+  return { documents, rebuilt, dropped };
 }

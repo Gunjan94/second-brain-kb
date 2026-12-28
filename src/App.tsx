@@ -89,8 +89,18 @@ export default function App() {
     let cancelled = false;
     (async () => {
       try {
-        const existing = store ? await store.loadAll() : [];
-        if (!cancelled) commit(existing);
+        const loaded = store ? await store.loadAll() : null;
+        if (loaded && !cancelled) {
+          commit(loaded.documents);
+          if (loaded.rebuilt + loaded.dropped > 0) {
+            const parts = [
+              loaded.rebuilt > 0 ? `updated the search data of ${loaded.rebuilt} document${loaded.rebuilt === 1 ? "" : "s"} (character ranges in their citations may have changed)` : "",
+              loaded.dropped > 0 ? `removed ${loaded.dropped} unreadable or duplicate saved record${loaded.dropped === 1 ? "" : "s"}` : "",
+            ].filter(Boolean);
+            setNotice(`Marginalia ${parts.join(" and ")}.`);
+            await persist((s) => s.replaceAll(loaded.documents));
+          }
+        }
       } catch (error) {
         if (!cancelled) {
           setPersistError(`Could not read browser storage (${error instanceof Error ? error.message : String(error)}).`);
@@ -104,7 +114,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [store, commit]);
+  }, [store, commit, persist]);
 
   useEffect(() => {
     if (!notice) return;
@@ -126,7 +136,7 @@ export default function App() {
   const excerpts = useMemo(() => (response ? buildExcerpts(index, response) : []), [index, response]);
 
   const addDocuments = useCallback(
-    async (incoming: DocumentRecord[], sourceNames: string[]) => {
+    async (incoming: DocumentRecord[]) => {
       const merged = mergeDocuments(docsRef.current, incoming);
       commit(merged.documents);
       setActivity((prev) =>
@@ -146,7 +156,6 @@ export default function App() {
           ...prev,
         ].slice(0, 8),
       );
-      void sourceNames;
       await persist((s) => s.putMany(merged.added));
       return merged;
     },
@@ -172,7 +181,7 @@ export default function App() {
         }
       }
       if (failures.length > 0) setActivity((prev) => [...failures, ...prev].slice(0, 8));
-      if (ok.length > 0) await addDocuments(ok, files.map((f) => f.name));
+      if (ok.length > 0) await addDocuments(ok);
       setBusy(false);
     },
     [addDocuments, uploadTags],
@@ -188,14 +197,14 @@ export default function App() {
         text: note.text,
         tags: parseTags(note.tags),
       });
-      await addDocuments([doc], [doc.title]);
+      await addDocuments([doc]);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Could not add the note.");
     }
   };
 
   const handleSample = async () => {
-    const merged = await addDocuments(buildSampleLibrary(), []);
+    const merged = await addDocuments(buildSampleLibrary());
     setNotice(
       merged.added.length > 0
         ? `Added ${merged.added.length} sample documents.`
@@ -260,7 +269,7 @@ export default function App() {
     setPendingImport(null);
     if (!pending) return;
     if (mode === "merge") {
-      const merged = await addDocuments(pending.parsed.documents, []);
+      const merged = await addDocuments(pending.parsed.documents);
       setNotice(`Merged ${merged.added.length} new documents (${merged.duplicates.length} already present).`);
     } else {
       const next = pending.parsed.documents;

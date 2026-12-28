@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createDocument, filterByTags } from "../src/lib/library";
 import { buildSampleLibrary } from "../src/lib/sample";
-import { BM25_B, BM25_K1, buildExcerpts, buildIndex, idf, makeSnippet, search, segmentText } from "../src/lib/search";
+import { BM25_B, BM25_K1, RESULT_LIMIT, buildExcerpts, buildIndex, idf, makeSnippet, search, segmentText } from "../src/lib/search";
 
 const NOW = "2026-01-01T00:00:00.000Z";
 
@@ -41,6 +41,18 @@ describe("BM25 ranking", () => {
     expect(search(index, "   ").results).toEqual([]);
     expect(search(index, "zebra").results).toEqual([]);
     expect(search(buildIndex([]), "cat").results).toEqual([]);
+  });
+
+  it("reports a query made only of common words instead of searching for them", () => {
+    const r = search(index, "to be or not to be");
+    expect(r.results).toEqual([]);
+    expect(r.terms).toEqual([]);
+    expect(r.missing).toEqual([]);
+    expect(r.commonWordsOnly).toBe(true);
+    expect(search(index, "the").commonWordsOnly).toBe(true);
+    expect(search(index, "?!").commonWordsOnly).toBe(false);
+    expect(search(index, "zebra").commonWordsOnly).toBe(false);
+    expect(search(index, "the cat").commonWordsOnly).toBe(false);
   });
 
   it("gives rarer terms more weight (idf) and matches the textbook formula", () => {
@@ -83,6 +95,32 @@ describe("BM25 ranking", () => {
     expect(idx.docs.get(r.results[0].docId)!.title).toBe("Spaced repetition and the forgetting curve");
     const orphan = search(idx, "orphan notes");
     expect(idx.docs.get(orphan.results[0].docId)!.title).toMatch(/Linking notes|Writing to think/);
+  });
+});
+
+describe("result limit", () => {
+  const many = buildIndex(Array.from({ length: 120 }, (_, i) => doc(`Note ${i}`, `Note ${i} mentions the zebra herd and its watering hole.`)));
+
+  it("builds snippets for the first RESULT_LIMIT results only and reports the real total", () => {
+    const r = search(many, "zebra");
+    expect(RESULT_LIMIT).toBe(50);
+    expect(r.results).toHaveLength(RESULT_LIMIT);
+    expect(r.total).toBe(120);
+    expect(r.totalDocuments).toBe(120);
+    expect(r.results.map((x) => x.rank)).toEqual(Array.from({ length: RESULT_LIMIT }, (_, i) => i + 1));
+  });
+
+  it("lets the caller choose a different limit", () => {
+    const r = search(many, "zebra", { limit: 3 });
+    expect(r.results).toHaveLength(3);
+    expect(r.total).toBe(120);
+  });
+
+  it("reports total equal to the result count when under the limit", () => {
+    const r = search(many, "zebra", { docIds: new Set([many.entries[0].docId, many.entries[1].docId]) });
+    expect(r.total).toBe(2);
+    expect(r.totalDocuments).toBe(2);
+    expect(r.results).toHaveLength(2);
   });
 });
 

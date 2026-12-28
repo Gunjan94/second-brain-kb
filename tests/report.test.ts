@@ -32,6 +32,7 @@ describe("search report", () => {
     expect(html).not.toMatch(/(src|href)="https?:/i);
     expect(html).not.toMatch(/<link /i);
     expect(html).toContain("<style>");
+    expect(html).toContain("Content-Security-Policy");
   });
 
   it("contains the query, filters, ranked passages, citations and highlights", () => {
@@ -70,6 +71,21 @@ describe("search report", () => {
     expect(out).not.toContain("<script>alert");
     expect(out).not.toContain("<img src=x");
     expect(out).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+  });
+
+  it("states the real match count when the list is truncated", () => {
+    const r = search(index, "notes", { limit: 2 });
+    expect(r.total).toBeGreaterThan(2);
+    const out = buildSearchReportHtml({
+      response: r,
+      excerpts: [],
+      docs: index.docs,
+      tagFilter: [],
+      generatedAt: NOW,
+      libraryDocuments: docs.length,
+      libraryChunks: index.entries.length,
+    });
+    expect(out).toContain(`${r.total} matching passages (the first 2 are listed)`);
   });
 
   it("reports an empty result set plainly", () => {

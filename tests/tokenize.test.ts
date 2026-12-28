@@ -55,9 +55,14 @@ describe("parseQuery", () => {
     expect(terms[0].label).toBe("note");
   });
 
-  it("drops stopwords unless nothing else is left", () => {
+  it("drops stopwords, and returns no terms when only stopwords are left", () => {
     expect(parseQuery("the history of notes").map((t) => t.stem)).toEqual(["history", "note"]);
-    expect(parseQuery("to be or not to be").map((t) => t.stem)).toEqual(["to", "be", "or", "not"]);
+    expect(parseQuery("to be or not to be")).toEqual([]);
+  });
+
+  it("treats apostrophe forms of stopwords as stopwords", () => {
+    expect(parseQuery("that's cat").map((t) => t.stem)).toEqual(["cat"]);
+    expect(indexTerms("It\u2019s the cat, and he's asleep")).toEqual(["cat", "asleep"]);
   });
 
   it("returns nothing for punctuation only", () => {
