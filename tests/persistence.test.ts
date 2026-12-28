@@ -66,11 +66,18 @@ describe("IndexedDB library store", () => {
       expect(hits.results.length).toBeGreaterThan(0);
     });
 
-    it("drops records that have no usable text or title and counts them", async () => {
-      await put({ id: "no-text", title: "x" }, { id: "no-title", text: "Some text long enough to index." }, { id: "bare" }, good);
+    it("drops records that have no usable text and counts them", async () => {
+      await put({ id: "no-text", title: "x" }, { id: "blank", title: "x", text: "  \n " }, { id: "bare" }, good);
       const { documents, rebuilt, dropped } = await store.loadAll();
       expect(documents.map((d) => d.id)).toEqual([good.id]);
       expect([rebuilt, dropped]).toEqual([0, 3]);
+    });
+
+    it("keeps a record whose title is missing but whose text is readable", async () => {
+      await put({ id: "no-title", text: "Some text long enough to index." }, good);
+      const { documents, rebuilt, dropped } = await store.loadAll();
+      expect(documents.map((d) => d.title)).toContain("Untitled");
+      expect([documents.length, rebuilt, dropped]).toEqual([2, 1, 0]);
     });
 
     it("keeps one copy when two records hold the same text", async () => {

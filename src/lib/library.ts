@@ -175,7 +175,7 @@ export interface ParsedLibrary {
  */
 function sanitizeDocument(raw: unknown): { document: DocumentRecord; rebuilt: boolean } | null {
   const d = raw as Partial<DocumentRecord> | null;
-  if (typeof d !== "object" || d === null || typeof d.text !== "string" || typeof d.title !== "string") return null;
+  if (typeof d !== "object" || d === null || typeof d.text !== "string" || d.text.trim() === "") return null;
   const text = d.text;
   const contentHash = hashText(text);
   const id = `doc-${contentHash}`;
@@ -186,7 +186,7 @@ function sanitizeDocument(raw: unknown): { document: DocumentRecord; rebuilt: bo
     rebuilt: !storedOk,
     document: {
       id,
-      title: d.title.trim() || "Untitled",
+      title: (typeof d.title === "string" && d.title.trim()) || "Untitled",
       source: typeof d.source === "string" ? d.source : "imported",
       kind: (["txt", "md", "pdf", "docx", "note", "sample"] as const).includes(d.kind as DocKind) ? (d.kind as DocKind) : "txt",
       tags: parseTags(Array.isArray(d.tags) ? d.tags.map(String) : []),

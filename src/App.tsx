@@ -94,10 +94,10 @@ export default function App() {
           commit(loaded.documents);
           if (loaded.rebuilt + loaded.dropped > 0) {
             const parts = [
-              loaded.rebuilt > 0 ? `rebuilt the search data of ${loaded.rebuilt} document${loaded.rebuilt === 1 ? "" : "s"}` : "",
-              loaded.dropped > 0 ? `removed ${loaded.dropped} unreadable or duplicate record${loaded.dropped === 1 ? "" : "s"}` : "",
+              loaded.rebuilt > 0 ? `updated the search data of ${loaded.rebuilt} document${loaded.rebuilt === 1 ? "" : "s"} (character ranges in their citations may have changed)` : "",
+              loaded.dropped > 0 ? `removed ${loaded.dropped} unreadable or duplicate saved record${loaded.dropped === 1 ? "" : "s"}` : "",
             ].filter(Boolean);
-            setNotice(`Some saved data was damaged, so Marginalia ${parts.join(" and ")}.`);
+            setNotice(`Marginalia ${parts.join(" and ")}.`);
             await persist((s) => s.replaceAll(loaded.documents));
           }
         }

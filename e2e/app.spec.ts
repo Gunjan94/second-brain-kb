@@ -266,7 +266,7 @@ test("repairs damaged saved records instead of showing a blank page", async ({ p
   );
   await page.reload();
   await expect(page.getByTestId("doc-card")).toHaveCount(7);
-  await expect(page.getByTestId("toast")).toContainText("Some saved data was damaged");
+  await expect(page.getByTestId("toast")).toContainText("updated the search data");
   await page.getByLabel("Search your library").fill("marmots");
   await expect(page.getByTestId("result").first()).toContainText("Damaged notes");
 

@@ -36,7 +36,7 @@ Unicode letters and digits, with internal apostrophes. Lower-cased and diacritic
 
 ## Persistence
 
-- `lib/store.ts`: IndexedDB database `second-brain-kb`, object store `documents`, one record per document (including chunks). Operations: `loadAll`, `putMany`, `remove`, `replaceAll` (single transaction). `loadAll` validates every record with the same checks as the JSON importer, rebuilds damaged chunks, drops records with no text or title and repeated text, and returns the counts. When anything was repaired the app shows a notice and rewrites the store with the repaired library.
+- `lib/store.ts`: IndexedDB database `second-brain-kb`, object store `documents`, one record per document (including chunks). Operations: `loadAll`, `putMany`, `remove`, `replaceAll` (single transaction). `loadAll` validates every record with the same checks as the JSON importer, rebuilds damaged chunks, drops records with no readable text and repeated text, and calls a record with no title "Untitled", and returns the counts. When anything was repaired the app shows a notice and rewrites the store with the repaired library.
 - Failures (quota, blocked storage, private mode) surface as a persistent banner telling the user the library is only in memory and to save JSON now.
 - `lib/storage.ts` reads `navigator.storage.estimate()` and `persisted()` for the storage panel and can call `persist()` on request.
 - **Library JSON** (`format: "second-brain-kb.library"`, `version: 1`) contains documents with chunks. Import validates the format and version, recomputes ids from text, and rebuilds any document whose chunks do not match its text.
