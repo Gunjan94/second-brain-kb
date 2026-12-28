@@ -32,6 +32,7 @@ describe("search report", () => {
     expect(html).not.toMatch(/(src|href)="https?:/i);
     expect(html).not.toMatch(/<link /i);
     expect(html).toContain("<style>");
+    expect(html).toContain("Content-Security-Policy");
   });
 
   it("contains the query, filters, ranked passages, citations and highlights", () => {

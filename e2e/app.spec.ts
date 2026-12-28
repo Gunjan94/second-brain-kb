@@ -13,6 +13,9 @@ function watchNetwork(page: Page) {
     if (!/^(http:\/\/127\.0\.0\.1:5175|data:|blob:|about:)/.test(url)) external.push(url);
   });
   page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => {
+    if (m.type() === "error" && /Content Security Policy/i.test(m.text())) errors.push(m.text());
+  });
   return { external, errors };
 }
 
@@ -210,4 +213,64 @@ test("storage panel states limits honestly", async ({ page }) => {
   await expect(panel).toContainText("Nothing is uploaded");
   await expect(panel).toContainText("Clearing site data");
   await expect(panel).toContainText("The browser, not this app, sets the quota");
+});
+
+test("a query of only common words asks for a content word", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Load the sample library" }).click();
+  await page.getByLabel("Search your library").fill("to be or not to be");
+  await expect(page.getByTestId("result-count")).toHaveText("Only common words: add a content word");
+  await expect(page.getByTestId("result")).toHaveCount(0);
+});
+
+test("shows the first 50 results and counts the rest", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("empty-state").waitFor();
+  const files = Array.from({ length: 60 }, (_, i) => ({
+    name: `herd-${i}.txt`,
+    mimeType: "text/plain",
+    buffer: Buffer.from(`Field note number ${i} says the zebra herd reached the watering hole.`),
+  }));
+  await page.getByTestId("file-input").setInputFiles(files);
+  await expect(page.getByTestId("doc-card")).toHaveCount(60);
+  await page.getByLabel("Search your library").fill("zebra");
+  await expect(page.getByTestId("result-count")).toContainText("60 passages in 60 documents");
+  await expect(page.getByTestId("result")).toHaveCount(50);
+  await expect(page.getByTestId("more-results")).toContainText("10 more passages matched");
+});
+
+test("repairs damaged saved records instead of showing a blank page", async ({ page }) => {
+  const net = watchNetwork(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Load the sample library" }).click();
+  await expect(page.getByTestId("doc-card")).toHaveCount(6);
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open("second-brain-kb", 1);
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const tx = open.result.transaction("documents", "readwrite");
+          const store = tx.objectStore("documents");
+          store.put({ id: "damaged-1", title: "Damaged notes", source: "x.txt", kind: "txt", text: "Marmots whistle at the ridge before the storm arrives." });
+          store.put({ id: "damaged-2", title: "No text at all" });
+          tx.oncomplete = () => {
+            open.result.close();
+            resolve();
+          };
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+  );
+  await page.reload();
+  await expect(page.getByTestId("doc-card")).toHaveCount(7);
+  await expect(page.getByTestId("toast")).toContainText("Some saved data was damaged");
+  await page.getByLabel("Search your library").fill("marmots");
+  await expect(page.getByTestId("result").first()).toContainText("Damaged notes");
+
+  // the repair was saved: no notice on the next load
+  await page.reload();
+  await expect(page.getByTestId("doc-card")).toHaveCount(7);
+  await expect(page.getByTestId("toast")).toHaveCount(0);
+  expect(net.errors).toEqual([]);
 });
