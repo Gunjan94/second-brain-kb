@@ -89,8 +89,18 @@ export default function App() {
     let cancelled = false;
     (async () => {
       try {
-        const existing = store ? await store.loadAll() : [];
-        if (!cancelled) commit(existing);
+        const loaded = store ? await store.loadAll() : null;
+        if (loaded && !cancelled) {
+          commit(loaded.documents);
+          if (loaded.rebuilt + loaded.dropped > 0) {
+            const parts = [
+              loaded.rebuilt > 0 ? `rebuilt the search data of ${loaded.rebuilt} document${loaded.rebuilt === 1 ? "" : "s"}` : "",
+              loaded.dropped > 0 ? `removed ${loaded.dropped} unreadable or duplicate record${loaded.dropped === 1 ? "" : "s"}` : "",
+            ].filter(Boolean);
+            setNotice(`Some saved data was damaged, so Marginalia ${parts.join(" and ")}.`);
+            await persist((s) => s.replaceAll(loaded.documents));
+          }
+        }
       } catch (error) {
         if (!cancelled) {
           setPersistError(`Could not read browser storage (${error instanceof Error ? error.message : String(error)}).`);
@@ -104,7 +114,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [store, commit]);
+  }, [store, commit, persist]);
 
   useEffect(() => {
     if (!notice) return;
