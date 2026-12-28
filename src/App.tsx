@@ -126,7 +126,7 @@ export default function App() {
   const excerpts = useMemo(() => (response ? buildExcerpts(index, response) : []), [index, response]);
 
   const addDocuments = useCallback(
-    async (incoming: DocumentRecord[], sourceNames: string[]) => {
+    async (incoming: DocumentRecord[]) => {
       const merged = mergeDocuments(docsRef.current, incoming);
       commit(merged.documents);
       setActivity((prev) =>
@@ -146,7 +146,6 @@ export default function App() {
           ...prev,
         ].slice(0, 8),
       );
-      void sourceNames;
       await persist((s) => s.putMany(merged.added));
       return merged;
     },
@@ -172,7 +171,7 @@ export default function App() {
         }
       }
       if (failures.length > 0) setActivity((prev) => [...failures, ...prev].slice(0, 8));
-      if (ok.length > 0) await addDocuments(ok, files.map((f) => f.name));
+      if (ok.length > 0) await addDocuments(ok);
       setBusy(false);
     },
     [addDocuments, uploadTags],
@@ -188,14 +187,14 @@ export default function App() {
         text: note.text,
         tags: parseTags(note.tags),
       });
-      await addDocuments([doc], [doc.title]);
+      await addDocuments([doc]);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Could not add the note.");
     }
   };
 
   const handleSample = async () => {
-    const merged = await addDocuments(buildSampleLibrary(), []);
+    const merged = await addDocuments(buildSampleLibrary());
     setNotice(
       merged.added.length > 0
         ? `Added ${merged.added.length} sample documents.`
@@ -260,7 +259,7 @@ export default function App() {
     setPendingImport(null);
     if (!pending) return;
     if (mode === "merge") {
-      const merged = await addDocuments(pending.parsed.documents, []);
+      const merged = await addDocuments(pending.parsed.documents);
       setNotice(`Merged ${merged.added.length} new documents (${merged.duplicates.length} already present).`);
     } else {
       const next = pending.parsed.documents;

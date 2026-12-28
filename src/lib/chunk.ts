@@ -1,4 +1,3 @@
-import { indexTerms } from "./tokenize";
 import type { Chunk } from "./types";
 
 export interface ChunkOptions {
@@ -150,7 +149,6 @@ export function chunkText(
       start: span.start,
       end: span.end,
       text: body,
-      tokenCount: indexTerms(body).length,
     };
     if (h >= 0) chunk.heading = headings[h].title;
     if (pageStarts && pageStarts.length > 0) {

@@ -10,7 +10,7 @@ DocumentRecord
   title, source, kind (txt | md | pdf | docx | note), tags[], addedAt
   text          normalised full text (LF line endings, NULs removed)
   pageStarts[]  PDF only: character offset where each page begins
-  chunks[]      Chunk { id, index, start, end, text, heading?, pageStart?, pageEnd?, tokenCount }
+  chunks[]      Chunk { id, index, start, end, text, heading?, pageStart?, pageEnd? }
 ```
 
 Invariant: `chunk.text === document.text.slice(chunk.start, chunk.end)`. Chunks are contiguous, ordered and non-overlapping. Citations, snippets, highlights and the reader all depend on this invariant, and the JSON importer re-checks it.

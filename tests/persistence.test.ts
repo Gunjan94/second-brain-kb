@@ -35,14 +35,12 @@ describe("IndexedDB library store", () => {
     expect((await second.loadAll()).length).toBe(sample.length);
   });
 
-  it("updates in place, removes one document and clears all", async () => {
+  it("updates in place, removes one document", async () => {
     await store.putMany(sample);
     await store.putMany([{ ...sample[0], tags: ["changed"] }]);
     expect((await store.loadAll()).find((d) => d.id === sample[0].id)!.tags).toEqual(["changed"]);
     await store.remove(sample[0].id);
     expect((await store.loadAll()).length).toBe(sample.length - 1);
-    await store.clear();
-    expect(await store.loadAll()).toEqual([]);
   });
 
   it("replaceAll swaps the library atomically", async () => {

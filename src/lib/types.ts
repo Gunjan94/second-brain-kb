@@ -13,8 +13,6 @@ export interface Chunk {
   /** One-based PDF page range, when the source is a PDF. */
   pageStart?: number;
   pageEnd?: number;
-  /** Non-stopword tokens, used as the BM25 length. */
-  tokenCount: number;
 }
 
 export interface DocumentRecord {

@@ -62,13 +62,6 @@ export class LibraryStore {
     await transactionDone(tx);
   }
 
-  async clear(): Promise<void> {
-    const db = await this.db();
-    const tx = db.transaction(STORE, "readwrite");
-    tx.objectStore(STORE).clear();
-    await transactionDone(tx);
-  }
-
   /** Atomically swap the whole library. */
   async replaceAll(docs: readonly DocumentRecord[]): Promise<void> {
     const db = await this.db();
